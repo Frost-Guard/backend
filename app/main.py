@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI, Request
 from app.routes.auth import router as auth_router
 from app.routes.logs import router as logs_router
-
+from app.routes import cycles
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s | %(levelname)s | %(message)s",
@@ -37,6 +37,7 @@ async def log_requests(request: Request, call_next):
 
 app.include_router(auth_router)
 app.include_router(logs_router)
+app.include_router(cycles.router)
 
 
 @app.get("/")

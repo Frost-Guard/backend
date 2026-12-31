@@ -1,3 +1,4 @@
+from datetime import date
 import json
 import os
 import re
@@ -152,6 +153,13 @@ def create_log(data: LogCreateRequest, user=Depends(get_current_user)):
         "alert_msg": alert_msg,
         "weather": data.weather,
     }
+
+    cycle_res=(
+        supabase.table("chemo_cycles").select("id").eq("user_id", user.id)
+        .lte("started_on", date.today().isoformat()).order("started_on", desc=True)
+        .limit(1).execute()
+    )
+    payload["cycle_id"]=cycle_res.data[0]["id"]
 
     res = supabase.table("symptom_logs").insert(payload).execute()
     if not res.data:

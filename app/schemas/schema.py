@@ -1,4 +1,6 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from datetime import date
+
 
 class RegisterRequest(BaseModel):
     name: str
@@ -56,3 +58,9 @@ class LogResponse(LogCreateRequest):
     status: str
     alert_msg: str
     logged_at: str | None = None
+
+class CycleCreateRequest(BaseModel):
+    cycle_num: int = Field(gt=0)
+    drug_plan: str
+    started_on: date
+    notes: str | None = None
