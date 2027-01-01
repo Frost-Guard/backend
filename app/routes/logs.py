@@ -12,7 +12,8 @@ from app.schemas.schema import (
     VoiceDraftResponse,
     VoiceParseRequest,
 )
-
+from fastapi import BackgroundTasks
+from app.routes.alerts import send_caregiver_alert
 router = APIRouter(prefix="/logs", tags=["logs"])
 
 RED_FLAG_KEYWORDS = (
@@ -127,10 +128,10 @@ def parse_voice_log(data: VoiceParseRequest, user=Depends(get_current_user)):
         return draft
 
 @router.post("", response_model=LogResponse)
-def create_log(data: LogCreateRequest, user=Depends(get_current_user)):
+def create_log(data: LogCreateRequest, background:BackgroundTasks,user=Depends(get_current_user)):
     profile_res = (
         supabase.table("profiles")
-        .select("fever_limit_c, caregiver_email")
+        .select("fever_limit_c, caregiver_email, name")
         .eq("id", user.id)
         .single()
         .execute()
@@ -159,7 +160,7 @@ def create_log(data: LogCreateRequest, user=Depends(get_current_user)):
         .lte("started_on", date.today().isoformat()).order("started_on", desc=True)
         .limit(1).execute()
     )
-    payload["cycle_id"]=cycle_res.data[0]["id"]
+    payload["cycle_id"]=cycle_res.data[0]["id"] if cycle_res.data else None
 
     res = supabase.table("symptom_logs").insert(payload).execute()
     if not res.data:
@@ -167,17 +168,11 @@ def create_log(data: LogCreateRequest, user=Depends(get_current_user)):
 
     row = res.data[0]
 
-    if status == "CRITICAL":
-        caregiver_email = profile.get("caregiver_email")
-        supabase.table("alert_notifications").insert(
-            {
-                "log_id": row["id"],
-                "user_id": user.id,
-                "sent_to": caregiver_email or "unconfigured",
-                "status": "skipped" if not caregiver_email else "failed",
-                "error": "No caregiver_email on profile" if not caregiver_email else "Email sender not wired yet",
-            }
-        ).execute()
+    email = profile.get("caregiver_email")
+    if status == "CRITICAL" and email:
+        background.add_task(
+            send_caregiver_alert, row["id"], user.id, email, profile.get("name") or "Your patient"
+        )
 
     return row
 
